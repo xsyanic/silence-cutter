@@ -1,0 +1,4 @@
+Orignal Source: https://github.com/zhuker/lamejs
+Fetched from: https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js
+
+Thanks to zhuker for making lamejs :)

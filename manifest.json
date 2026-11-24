@@ -1,0 +1,17 @@
+{
+  "name": "Silence Cutter (@xsyanic)",
+  "short_name": "Silence Cutter",
+  "description": "Remove silence from audio files in your browser",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#edebe5",
+  "theme_color": "#2b4162",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
