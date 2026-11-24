@@ -8,7 +8,7 @@ everything runs locally in your browser. no uploads, no server, and no external 
 
 ### use online
 
-visit **https://silenceremover.syanic.org** and start using it immediately in your browser.
+visit **https://silencecutter.syanic.org** and start using it immediately in your browser.
 
 ### run locally
 
