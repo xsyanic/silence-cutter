@@ -65,6 +65,7 @@ kbd{font-family:var(--mono);font-size:11px;padding:2px 6px;border:1px solid var(
 .ghost .ti{font-size:17px}
 .cta{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border:0;background:var(--accent);color:#fff;font-weight:600}
 .cta:hover{filter:brightness(1.1)}
+#topExportBtn{display:none}
 body:not(:has(#workArea:not(.hidden))) :is(.filechip,#resetBtn,#topExportBtn,#projName,#saveState,#projectsBtn){display:none}
 
 /* ---------- home / drop ---------- */
@@ -193,6 +194,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;background:var(--acce
   .filechip strong{max-width:none;flex:1;min-width:0}.filechip span,.filechip>.ti{display:none}
   .ghost span{display:none}.ghost{width:36px;height:36px;padding:0;justify-content:center;background:var(--bg2)}
   .cta{height:34px;padding:0 16px}
+  #topExportBtn{display:inline-flex}
   .top-actions{margin-left:0}
   h1{font-size:30px}
   .home{padding-top:5vh}
@@ -404,7 +406,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;background:var(--acce
     <section class="sec" id="secExport">
       <div class="sec-head"><h2><i class="ti ti-file-export"></i> Export</h2><button class="sec-close" type="button" aria-label="Close"><i class="ti ti-x"></i></button></div>
       <div class="sec-body">
-        <button class="xrow pri" id="exportXmlBtn" type="button" disabled><span class="ic"><i class="ti ti-file-code"></i></span><span><b>Project file (XML)</b><small>Premiere · Final Cut · Resolve · Vegas</small></span><i class="ti ti-chevron-right"></i></button>
+        <button class="xrow pri" id="exportXmlBtn" type="button" disabled><span class="ic"><i class="ti ti-file-code"></i></span><span><b>Project XML</b><small>Final Cut Pro project file</small></span><i class="ti ti-chevron-right"></i></button>
         <button class="xrow pri" id="exportBtn" type="button" disabled><span class="ic"><i class="ti ti-file-music"></i></span><span><b>Trimmed WAV</b><small>Highest quality</small></span><i class="ti ti-chevron-right"></i></button>
         <button class="xrow" id="exportMp3Btn" type="button" disabled><span class="ic"><i class="ti ti-music"></i></span><span><b>Trimmed MP3</b><small>320 kbps</small></span><i class="ti ti-chevron-right"></i></button>
         <span id="dlWrap"></span>
