@@ -2,7 +2,7 @@ import { encodeWav, encodeMp3 } from "./audio-codecs.js";
 import { makeZip, readZip } from "./project-archive.js";
 
 (() => {
-const SITE_DOMAIN = "silenceremover.syanic.org";
+const SITE_DOMAIN = "silencecutter.syanic.org";
 const DEFAULT_SETTINGS = Object.freeze({
     threshold: -40,
     minDur: 350,
