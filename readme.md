@@ -2,7 +2,7 @@
 
 a powerful browser-based browser tool to remove silence from audio because I wasn't happy with the existing options
 
-everything runs locally in your browser. no uploads, no server, and no external processing.
+everything runs locally in your browser. no uploads, no server-side processing, and no external processing.
 
 ## usage
 
@@ -13,11 +13,19 @@ visit **https://silencecutter.syanic.org** and start using it immediately in you
 ### run locally
 
 1. download or clone this repository.
-2. open `index.html` in any modern browser.
-3. drop an audio file onto the page.
-4. adjust the settings if needed.
-5. preview the result.
-6. export the trimmed audio.
+2. from the repository folder, start a local web server:
+
+   ```sh
+   python -m http.server 8000
+   ```
+
+3. open **http://localhost:8000** in a modern browser.
+4. drop an audio file onto the page.
+5. adjust the settings if needed.
+6. preview the result.
+7. export the trimmed audio.
+
+The app uses JavaScript modules, so it must be served over HTTP rather than opened directly as a file.
 
 ### notes
 
