@@ -1,5 +1,6 @@
 import { encodeWav, encodeMp3 } from "./audio-codecs.js";
 import { makeZip, readZip } from "./project-archive.js";
+import { createPremiereTimeline } from "./premiere-timeline.mjs";
 
 (() => {
 const SITE_DOMAIN = "silencecutter.syanic.org";
@@ -1713,22 +1714,12 @@ function buildPremiereXml() {
 
     const videoTracksXml = Array.from({ length: 3 }, (_, idx) => `<track TL.SQTrackShy="0" TL.SQTrackExpandedHeight="25" TL.SQTrackExpanded="0" MZ.TrackTargeted="${ idx === 0 ? 1 : 0}"><enabled>TRUE</enabled><locked>FALSE</locked></track>`).join("");
 
-    let timelineFrame = 0;
-    const clipItems = keepSegments
-        .map(([startSample, endSample], idx) => {
-            const sourceStartFrame = Math.round(
-                (startSample * fps) / sampleRate,
-            );
-            const sourceEndFrame = Math.round(
-                (endSample * fps) / sampleRate,
-            );
-            const segmentDuration = Math.max(
-                1,
-                sourceEndFrame - sourceStartFrame,
-            );
-            const timelineStart = timelineFrame;
-            const timelineEnd = timelineStart + segmentDuration;
-            timelineFrame = timelineEnd;
+    const timeline = createPremiereTimeline(keepSegments, sampleRate, fps);
+    if (!timeline.clips.length) {
+        throw new Error("No kept segments are long enough for the XML frame rate.");
+    }
+    const clipItems = timeline.clips
+        .map(({ sourceStartFrame, sourceEndFrame, timelineStart, timelineEnd }, idx) => {
             const fileNode =
                 idx === 0
                     ? `
@@ -1823,7 +1814,7 @@ function buildPremiereXml() {
 <xmeml version="4">
 	<sequence id="sequence-2" TL.SQAudioVisibleBase="0" TL.SQVideoVisibleBase="0" TL.SQVisibleBaseTime="0" TL.SQAVDividerPosition="0.5" TL.SQHideShyTracks="0" TL.SQHeaderWidth="236" Monitor.ProgramZoomOut="9345756672000" Monitor.ProgramZoomIn="0" TL.SQTimePerPixel="0.084288659793810297" AM.TrackVScrollPosition="0" AM.TrackScrollPosition="0" MZ.EditLine="4582448640000" MZ.Sequence.PreviewFrameSizeHeight="1080" MZ.Sequence.PreviewFrameSizeWidth="1920" MZ.Sequence.AudioTimeDisplayFormat="200" MZ.Sequence.PreviewRenderingClassID="1061109567" MZ.Sequence.PreviewRenderingPresetCodec="1634755443" MZ.Sequence.PreviewRenderingPresetPath="EncoderPresets\\SequencePreview\\9678af98-a7b7-4bdb-b477-7ac9c8df4a4e\\QuickTime.epr" MZ.Sequence.PreviewUseMaxRenderQuality="false" MZ.Sequence.PreviewUseMaxBitDepth="false" MZ.Sequence.EditingModeGUID="9678af98-a7b7-4bdb-b477-7ac9c8df4a4e" MZ.Sequence.VideoTimeDisplayFormat="101" MZ.WorkOutPoint="9345756672000" MZ.WorkInPoint="0" explodedTracks="true">
 		<uuid>${uuid}</uuid>
-		<duration>${sourceDurationFrames}</duration>
+		<duration>${timeline.durationFrames}</duration>
 		<rate>
 			<timebase>${fps}</timebase>
 			<ntsc>FALSE</ntsc>
