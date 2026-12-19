@@ -1666,7 +1666,8 @@ function makeUuid() {
 }
 
 function buildSourcePathUrl(fileName) {
-    const encodedName = fileName
+    const normalizedName = String(fileName).replace(/\\/g, "/");
+    const encodedName = normalizedName
         .split("/")
         .map((part) => encodeURIComponent(part))
         .join("/");
@@ -1678,11 +1679,15 @@ function buildPremiereXml() {
         throw new Error("No source audio loaded.");
     }
 
-    const fps = 25;
+    const fps = 60;
+    const sourceFileFps = 25;
+    const sequenceAudioSampleRate = 48000;
     const ticksPerSecond = 254016000000;
-    const outputChannels = 2;
     const sampleRate = originalBuffer.sampleRate;
-    const channelCount = originalBuffer.numberOfChannels;
+    const channelCount = Math.max(
+        1,
+        Math.min(2, originalBuffer.numberOfChannels),
+    );
     const keepSegments = getFinalKeepSegments();
     if (!keepSegments.length) {
         throw new Error("No kept segments available.");
@@ -1692,9 +1697,13 @@ function buildPremiereXml() {
     ).replace(/\.[^.]+$/, "");
     const sourceName = loadedFile?.name || `${baseName}.wav`;
     const sequenceName = `${baseName}-${SITE_DOMAIN}-trimmed-export`;
-    const sourceDurationFrames = Math.max(
+    const clipSourceDurationFrames = Math.max(
         1,
         Math.round((originalBuffer.length * fps) / sampleRate),
+    );
+    const sourceDurationFrames = Math.max(
+        1,
+        Math.round((originalBuffer.length * sourceFileFps) / sampleRate),
     );
     const uuid = makeUuid();
     const pathUrl = buildSourcePathUrl(sourceName);
@@ -1703,46 +1712,56 @@ function buildPremiereXml() {
         return Math.round((frames / fps) * ticksPerSecond);
     }
 
-    const audioChannels = Array.from(
-        { length: Math.max(1, channelCount) },
-        (_, idx) => `
-					<audiochannel>
-						<sourcechannel>${idx + 1}</sourcechannel>
-					</audiochannel>`,
+    const videoTracksXml = Array.from(
+        { length: 3 },
+        (_, idx) =>
+            `<track TL.SQTrackShy="0" TL.SQTrackExpandedHeight="41" TL.SQTrackExpanded="0" MZ.TrackTargeted="${idx === 0 ? 1 : 0}"><enabled>TRUE</enabled><locked>FALSE</locked></track>`,
     ).join("");
 
-    const videoTracksXml = Array.from({ length: 3 }, (_, idx) => `<track TL.SQTrackShy="0" TL.SQTrackExpandedHeight="25" TL.SQTrackExpanded="0" MZ.TrackTargeted="${ idx === 0 ? 1 : 0}"><enabled>TRUE</enabled><locked>FALSE</locked></track>`).join("");
-
     let timelineFrame = 0;
-    const clipItems = keepSegments
-        .map(([startSample, endSample], idx) => {
-            const sourceStartFrame = Math.round(
-                (startSample * fps) / sampleRate,
-            );
-            const sourceEndFrame = Math.round(
-                (endSample * fps) / sampleRate,
-            );
-            const segmentDuration = Math.max(
-                1,
-                sourceEndFrame - sourceStartFrame,
-            );
-            const timelineStart = timelineFrame;
-            const timelineEnd = timelineStart + segmentDuration;
-            timelineFrame = timelineEnd;
-            const fileNode =
-                idx === 0
-                    ? `
-		<file id="file-2">
+    const segmentData = keepSegments.map(([startSample, endSample]) => {
+        const sourceStartFrame = Math.round(
+            (startSample * fps) / sampleRate,
+        );
+        const sourceEndFrame = Math.max(
+            sourceStartFrame + 1,
+            Math.round((endSample * fps) / sampleRate),
+        );
+        const segmentDuration = sourceEndFrame - sourceStartFrame;
+        const timelineStart = timelineFrame;
+        const timelineEnd = timelineStart + segmentDuration;
+        timelineFrame = timelineEnd;
+        return {
+            sourceStartFrame,
+            sourceEndFrame,
+            timelineStart,
+            timelineEnd,
+        };
+    });
+    const trimmedDurationFrames = timelineFrame;
+
+    function buildClipItem(segment, idx, trackIndex) {
+        const {
+            sourceStartFrame,
+            sourceEndFrame,
+            timelineStart,
+            timelineEnd,
+        } = segment;
+        const clipItemId = idx + 1;
+        const fileNode =
+            trackIndex === 1 && idx === 0
+                ? `
+		<file id="file-1">
 			<name>${escapeXml(sourceName)}</name>
-			<pathurl>${pathUrl}</pathurl>
+			<pathurl>${escapeXml(pathUrl)}</pathurl>
 			<rate>
-				<timebase>${fps}</timebase>
+				<timebase>${sourceFileFps}</timebase>
 				<ntsc>FALSE</ntsc>
 			</rate>
 			<duration>${sourceDurationFrames}</duration>
 			<timecode>
 				<rate>
-					<timebase>${fps}</timebase>
+					<timebase>${sourceFileFps}</timebase>
 					<ntsc>FALSE</ntsc>
 				</rate>
 				<string>00:00:00:00</string>
@@ -1755,19 +1774,36 @@ function buildPremiereXml() {
 						<depth>16</depth>
 						<samplerate>${sampleRate}</samplerate>
 					</samplecharacteristics>
-					<channelcount>${channelCount}</channelcount>${audioChannels}
+					<channelcount>${channelCount}</channelcount>
 				</audio>
 			</media>
 		</file>`
-                    : `
-		<file id="file-2"/>`;
+                : `
+		<file id="file-1"/>`;
 
-            return `
-	<clipitem id="clipitem-${idx + 3}" premiereChannelType="mono">
-		<masterclipid>masterclip-2</masterclipid>
+        const links = channelCount === 2
+            ? [
+                1,
+                2,
+            ].map((linkedTrackIndex) => {
+                const linkedClipIndex = idx + 1;
+                return `
+		<link>
+			<linkclipref>clipitem-${linkedTrackIndex === 1 ? clipItemId : clipItemId + keepSegments.length}</linkclipref>
+			<mediatype>audio</mediatype>
+			<trackindex>${linkedTrackIndex}</trackindex>
+			<clipindex>${linkedClipIndex}</clipindex>
+			<groupindex>1</groupindex>
+		</link>`;
+            }).join("")
+            : "";
+
+        return `
+	<clipitem id="clipitem-${trackIndex === 1 ? clipItemId : clipItemId + keepSegments.length}" premiereChannelType="${channelCount === 2 ? "stereo" : "mono"}">
+		<masterclipid>masterclip-1</masterclipid>
 		<name>${escapeXml(sourceName)}</name>
 		<enabled>TRUE</enabled>
-		<duration>${sourceDurationFrames}</duration>
+		<duration>${clipSourceDurationFrames}</duration>
 		<rate>
 			<timebase>${fps}</timebase>
 			<ntsc>FALSE</ntsc>
@@ -1780,8 +1816,8 @@ function buildPremiereXml() {
 		<pproTicksOut>${framesToTicks(sourceEndFrame)}</pproTicksOut>${fileNode}
 		<sourcetrack>
 			<mediatype>audio</mediatype>
-			<trackindex>1</trackindex>
-		</sourcetrack>
+			<trackindex>${trackIndex}</trackindex>
+		</sourcetrack>${links}
 		<logginginfo>
 			<description></description>
 			<scene></scene>
@@ -1802,11 +1838,26 @@ function buildPremiereXml() {
 			<label2>Caribbean</label2>
 		</labels>
 	</clipitem>`;
-        })
-        .join("");
+    }
+
+    const audioContentTracks = Array.from(
+        { length: channelCount },
+        (_, trackOffset) => {
+            const trackIndex = trackOffset + 1;
+            const clipItems = segmentData
+                .map((segment, idx) => buildClipItem(segment, idx, trackIndex))
+                .join("");
+            return `
+				<track TL.SQTrackAudioKeyframeStyle="0" TL.SQTrackShy="0" TL.SQTrackExpandedHeight="41" TL.SQTrackExpanded="0" MZ.TrackTargeted="1" PannerCurrentValue="0.5" PannerIsInverted="true" PannerStartKeyframe="-91445760000000000,0.5,0,0,0,0,0,0" PannerName="Balance" currentExplodedTrackIndex="${trackOffset}" totalExplodedTrackCount="${channelCount}" premiereTrackType="${channelCount === 2 ? "Stereo" : "Mono"}">${clipItems}
+					<enabled>TRUE</enabled>
+					<locked>FALSE</locked>
+					<outputchannelindex>${trackIndex}</outputchannelindex>
+				</track>`;
+        },
+    ).join("");
 
     const outputGroups = Array.from(
-        { length: outputChannels },
+        { length: channelCount },
         (_, idx) => `
 	<group>
 		<index>${idx + 1}</index>
@@ -1821,9 +1872,9 @@ function buildPremiereXml() {
     return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE xmeml>
 <xmeml version="4">
-	<sequence id="sequence-2" TL.SQAudioVisibleBase="0" TL.SQVideoVisibleBase="0" TL.SQVisibleBaseTime="0" TL.SQAVDividerPosition="0.5" TL.SQHideShyTracks="0" TL.SQHeaderWidth="236" Monitor.ProgramZoomOut="9345756672000" Monitor.ProgramZoomIn="0" TL.SQTimePerPixel="0.084288659793810297" AM.TrackVScrollPosition="0" AM.TrackScrollPosition="0" MZ.EditLine="4582448640000" MZ.Sequence.PreviewFrameSizeHeight="1080" MZ.Sequence.PreviewFrameSizeWidth="1920" MZ.Sequence.AudioTimeDisplayFormat="200" MZ.Sequence.PreviewRenderingClassID="1061109567" MZ.Sequence.PreviewRenderingPresetCodec="1634755443" MZ.Sequence.PreviewRenderingPresetPath="EncoderPresets\\SequencePreview\\9678af98-a7b7-4bdb-b477-7ac9c8df4a4e\\QuickTime.epr" MZ.Sequence.PreviewUseMaxRenderQuality="false" MZ.Sequence.PreviewUseMaxBitDepth="false" MZ.Sequence.EditingModeGUID="9678af98-a7b7-4bdb-b477-7ac9c8df4a4e" MZ.Sequence.VideoTimeDisplayFormat="101" MZ.WorkOutPoint="9345756672000" MZ.WorkInPoint="0" explodedTracks="true">
+	<sequence id="sequence-1" TL.SQAudioVisibleBase="0" TL.SQVideoVisibleBase="0" TL.SQVisibleBaseTime="0" TL.SQAVDividerPosition="0.5" TL.SQHideShyTracks="0" TL.SQHeaderWidth="204" Monitor.ProgramZoomOut="${framesToTicks(trimmedDurationFrames)}" Monitor.ProgramZoomIn="0" TL.SQTimePerPixel="0.0060899824433406687" MZ.EditLine="0" MZ.Sequence.PreviewFrameSizeHeight="1080" MZ.Sequence.PreviewFrameSizeWidth="1920" MZ.Sequence.AudioTimeDisplayFormat="200" MZ.Sequence.PreviewRenderingClassID="1061109567" MZ.Sequence.PreviewRenderingPresetCodec="1634755443" MZ.Sequence.PreviewRenderingPresetPath="EncoderPresets\\SequencePreview\\9678af98-a7b7-4bdb-b477-7ac9c8df4a4e\\QuickTime.epr" MZ.Sequence.PreviewUseMaxRenderQuality="false" MZ.Sequence.PreviewUseMaxBitDepth="false" MZ.Sequence.EditingModeGUID="9678af98-a7b7-4bdb-b477-7ac9c8df4a4e" MZ.Sequence.VideoTimeDisplayFormat="108" MZ.WorkOutPoint="${framesToTicks(trimmedDurationFrames)}" MZ.WorkInPoint="0" explodedTracks="true">
 		<uuid>${uuid}</uuid>
-		<duration>${sourceDurationFrames}</duration>
+		<duration>${trimmedDurationFrames}</duration>
 		<rate>
 			<timebase>${fps}</timebase>
 			<ntsc>FALSE</ntsc>
@@ -1867,45 +1918,15 @@ function buildPremiereXml() {
 				</format>${videoTracksXml}
 			</video>
 			<audio>
-				<numOutputChannels>${outputChannels}</numOutputChannels>
+				<numOutputChannels>${channelCount}</numOutputChannels>
 				<format>
 					<samplecharacteristics>
 						<depth>16</depth>
-						<samplerate>${sampleRate}</samplerate>
+						<samplerate>${sequenceAudioSampleRate}</samplerate>
 					</samplecharacteristics>
 				</format>
 				<outputs>${outputGroups}
-				</outputs>
-				<track TL.SQTrackAudioKeyframeStyle="0" TL.SQTrackShy="0" TL.SQTrackExpandedHeight="25" TL.SQTrackExpanded="0" MZ.TrackTargeted="1" PannerCurrentValue="0.5" PannerIsInverted="true" PannerStartKeyframe="-91445760000000000,0.5,0,0,0,0,0,0" PannerName="Balance" currentExplodedTrackIndex="0" totalExplodedTrackCount="1" premiereTrackType="Stereo">${clipItems}
-					<enabled>TRUE</enabled>
-					<locked>FALSE</locked>
-					<outputchannelindex>1</outputchannelindex>
-				</track>
-				<track TL.SQTrackAudioKeyframeStyle="0" TL.SQTrackShy="0" TL.SQTrackExpandedHeight="25" TL.SQTrackExpanded="0" MZ.TrackTargeted="1" PannerCurrentValue="0.5" PannerIsInverted="true" PannerStartKeyframe="-91445760000000000,0.5,0,0,0,0,0,0" PannerName="Balance" currentExplodedTrackIndex="0" totalExplodedTrackCount="2" premiereTrackType="Stereo">
-					<enabled>TRUE</enabled>
-					<locked>FALSE</locked>
-					<outputchannelindex>2</outputchannelindex>
-				</track>
-				<track TL.SQTrackAudioKeyframeStyle="0" TL.SQTrackShy="0" TL.SQTrackExpandedHeight="25" TL.SQTrackExpanded="0" MZ.TrackTargeted="1" PannerCurrentValue="0.5" PannerIsInverted="true" PannerStartKeyframe="-91445760000000000,0.5,0,0,0,0,0,0" PannerName="Balance" currentExplodedTrackIndex="1" totalExplodedTrackCount="2" premiereTrackType="Stereo">
-					<enabled>TRUE</enabled>
-					<locked>FALSE</locked>
-					<outputchannelindex>1</outputchannelindex>
-				</track>
-				<track TL.SQTrackAudioKeyframeStyle="0" TL.SQTrackShy="0" TL.SQTrackExpandedHeight="25" TL.SQTrackExpanded="0" MZ.TrackTargeted="1" PannerCurrentValue="0.5" PannerIsInverted="true" PannerStartKeyframe="-91445760000000000,0.5,0,0,0,0,0,0" PannerName="Balance" currentExplodedTrackIndex="1" totalExplodedTrackCount="2" premiereTrackType="Stereo">
-					<enabled>TRUE</enabled>
-					<locked>FALSE</locked>
-					<outputchannelindex>2</outputchannelindex>
-				</track>
-				<track TL.SQTrackAudioKeyframeStyle="0" TL.SQTrackShy="0" TL.SQTrackExpandedHeight="25" TL.SQTrackExpanded="0" MZ.TrackTargeted="1" PannerCurrentValue="0.5" PannerIsInverted="true" PannerStartKeyframe="-91445760000000000,0.5,0,0,0,0,0,0" PannerName="Balance" currentExplodedTrackIndex="0" totalExplodedTrackCount="2" premiereTrackType="Stereo">
-					<enabled>TRUE</enabled>
-					<locked>FALSE</locked>
-					<outputchannelindex>1</outputchannelindex>
-				</track>
-				<track TL.SQTrackAudioKeyframeStyle="0" TL.SQTrackShy="0" TL.SQTrackExpandedHeight="25" TL.SQTrackExpanded="0" MZ.TrackTargeted="1" PannerCurrentValue="0.5" PannerIsInverted="true" PannerStartKeyframe="-91445760000000000,0.5,0,0,0,0,0,0" PannerName="Balance" currentExplodedTrackIndex="1" totalExplodedTrackCount="2" premiereTrackType="Stereo">
-					<enabled>TRUE</enabled>
-					<locked>FALSE</locked>
-					<outputchannelindex>2</outputchannelindex>
-				</track>
+				</outputs>${audioContentTracks}
 			</audio>
 		</media>
 		<timecode>
