@@ -1703,6 +1703,16 @@ function buildPremiereXml() {
         return Math.round((frames / fps) * ticksPerSecond);
     }
 
+    const clipSegments = keepSegments
+        .map(([startSample, endSample]) => ({
+            sourceStartFrame: Math.ceil((startSample * fps) / sampleRate),
+            sourceEndFrame: Math.floor((endSample * fps) / sampleRate),
+        }))
+        .filter(({ sourceStartFrame, sourceEndFrame }) => sourceEndFrame > sourceStartFrame);
+    if (!clipSegments.length) {
+        throw new Error("No kept segments are long enough for the XML frame rate.");
+    }
+
     const audioChannels = Array.from(
         { length: Math.max(1, channelCount) },
         (_, idx) => `
@@ -1714,18 +1724,9 @@ function buildPremiereXml() {
     const videoTracksXml = Array.from({ length: 3 }, (_, idx) => `<track TL.SQTrackShy="0" TL.SQTrackExpandedHeight="25" TL.SQTrackExpanded="0" MZ.TrackTargeted="${ idx === 0 ? 1 : 0}"><enabled>TRUE</enabled><locked>FALSE</locked></track>`).join("");
 
     let timelineFrame = 0;
-    const clipItems = keepSegments
-        .map(([startSample, endSample], idx) => {
-            const sourceStartFrame = Math.round(
-                (startSample * fps) / sampleRate,
-            );
-            const sourceEndFrame = Math.round(
-                (endSample * fps) / sampleRate,
-            );
-            const segmentDuration = Math.max(
-                1,
-                sourceEndFrame - sourceStartFrame,
-            );
+    const clipItems = clipSegments
+        .map(({ sourceStartFrame, sourceEndFrame }, idx) => {
+            const segmentDuration = sourceEndFrame - sourceStartFrame;
             const timelineStart = timelineFrame;
             const timelineEnd = timelineStart + segmentDuration;
             timelineFrame = timelineEnd;
@@ -1821,9 +1822,9 @@ function buildPremiereXml() {
     return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE xmeml>
 <xmeml version="4">
-	<sequence id="sequence-2" TL.SQAudioVisibleBase="0" TL.SQVideoVisibleBase="0" TL.SQVisibleBaseTime="0" TL.SQAVDividerPosition="0.5" TL.SQHideShyTracks="0" TL.SQHeaderWidth="236" Monitor.ProgramZoomOut="9345756672000" Monitor.ProgramZoomIn="0" TL.SQTimePerPixel="0.084288659793810297" AM.TrackVScrollPosition="0" AM.TrackScrollPosition="0" MZ.EditLine="4582448640000" MZ.Sequence.PreviewFrameSizeHeight="1080" MZ.Sequence.PreviewFrameSizeWidth="1920" MZ.Sequence.AudioTimeDisplayFormat="200" MZ.Sequence.PreviewRenderingClassID="1061109567" MZ.Sequence.PreviewRenderingPresetCodec="1634755443" MZ.Sequence.PreviewRenderingPresetPath="EncoderPresets\\SequencePreview\\9678af98-a7b7-4bdb-b477-7ac9c8df4a4e\\QuickTime.epr" MZ.Sequence.PreviewUseMaxRenderQuality="false" MZ.Sequence.PreviewUseMaxBitDepth="false" MZ.Sequence.EditingModeGUID="9678af98-a7b7-4bdb-b477-7ac9c8df4a4e" MZ.Sequence.VideoTimeDisplayFormat="101" MZ.WorkOutPoint="9345756672000" MZ.WorkInPoint="0" explodedTracks="true">
+	<sequence id="sequence-2" TL.SQAudioVisibleBase="0" TL.SQVideoVisibleBase="0" TL.SQVisibleBaseTime="0" TL.SQAVDividerPosition="0.5" TL.SQHideShyTracks="0" TL.SQHeaderWidth="236" Monitor.ProgramZoomOut="${framesToTicks(timelineFrame)}" Monitor.ProgramZoomIn="0" TL.SQTimePerPixel="0.084288659793810297" AM.TrackVScrollPosition="0" AM.TrackScrollPosition="0" MZ.EditLine="${framesToTicks(timelineFrame)}" MZ.Sequence.PreviewFrameSizeHeight="1080" MZ.Sequence.PreviewFrameSizeWidth="1920" MZ.Sequence.AudioTimeDisplayFormat="200" MZ.Sequence.PreviewRenderingClassID="1061109567" MZ.Sequence.PreviewRenderingPresetCodec="1634755443" MZ.Sequence.PreviewRenderingPresetPath="EncoderPresets\\SequencePreview\\9678af98-a7b7-4bdb-b477-7ac9c8df4a4e\\QuickTime.epr" MZ.Sequence.PreviewUseMaxRenderQuality="false" MZ.Sequence.PreviewUseMaxBitDepth="false" MZ.Sequence.EditingModeGUID="9678af98-a7b7-4bdb-b477-7ac9c8df4a4e" MZ.Sequence.VideoTimeDisplayFormat="101" MZ.WorkOutPoint="${framesToTicks(timelineFrame)}" MZ.WorkInPoint="0" explodedTracks="true">
 		<uuid>${uuid}</uuid>
-		<duration>${sourceDurationFrames}</duration>
+		<duration>${timelineFrame}</duration>
 		<rate>
 			<timebase>${fps}</timebase>
 			<ntsc>FALSE</ntsc>
