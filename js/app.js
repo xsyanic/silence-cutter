@@ -1679,7 +1679,9 @@ function buildPremiereXml() {
         throw new Error("No source audio loaded.");
     }
 
-    const fps = 25;
+    const fps = 60;
+    const sourceFileFps = 25;
+    const sequenceAudioSampleRate = 48000;
     const ticksPerSecond = 254016000000;
     const sampleRate = originalBuffer.sampleRate;
     const channelCount = Math.max(
@@ -1695,9 +1697,13 @@ function buildPremiereXml() {
     ).replace(/\.[^.]+$/, "");
     const sourceName = loadedFile?.name || `${baseName}.wav`;
     const sequenceName = `${baseName}-${SITE_DOMAIN}-trimmed-export`;
-    const sourceDurationFrames = Math.max(
+    const clipSourceDurationFrames = Math.max(
         1,
         Math.round((originalBuffer.length * fps) / sampleRate),
+    );
+    const sourceDurationFrames = Math.max(
+        1,
+        Math.round((originalBuffer.length * sourceFileFps) / sampleRate),
     );
     const uuid = makeUuid();
     const pathUrl = buildSourcePathUrl(sourceName);
@@ -1749,13 +1755,13 @@ function buildPremiereXml() {
 			<name>${escapeXml(sourceName)}</name>
 			<pathurl>${escapeXml(pathUrl)}</pathurl>
 			<rate>
-				<timebase>${fps}</timebase>
+				<timebase>${sourceFileFps}</timebase>
 				<ntsc>FALSE</ntsc>
 			</rate>
 			<duration>${sourceDurationFrames}</duration>
 			<timecode>
 				<rate>
-					<timebase>${fps}</timebase>
+					<timebase>${sourceFileFps}</timebase>
 					<ntsc>FALSE</ntsc>
 				</rate>
 				<string>00:00:00:00</string>
@@ -1797,7 +1803,7 @@ function buildPremiereXml() {
 		<masterclipid>masterclip-1</masterclipid>
 		<name>${escapeXml(sourceName)}</name>
 		<enabled>TRUE</enabled>
-		<duration>${sourceDurationFrames}</duration>
+		<duration>${clipSourceDurationFrames}</duration>
 		<rate>
 			<timebase>${fps}</timebase>
 			<ntsc>FALSE</ntsc>
@@ -1866,7 +1872,7 @@ function buildPremiereXml() {
     return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE xmeml>
 <xmeml version="4">
-	<sequence id="sequence-1" TL.SQAudioVisibleBase="0" TL.SQVideoVisibleBase="0" TL.SQVisibleBaseTime="0" TL.SQAVDividerPosition="0.5" TL.SQHideShyTracks="0" TL.SQHeaderWidth="204" Monitor.ProgramZoomOut="${framesToTicks(trimmedDurationFrames)}" Monitor.ProgramZoomIn="0" TL.SQTimePerPixel="0.0060899824433406687" MZ.EditLine="${framesToTicks(trimmedDurationFrames)}" MZ.Sequence.PreviewFrameSizeHeight="1920" MZ.Sequence.PreviewFrameSizeWidth="1080" MZ.Sequence.AudioTimeDisplayFormat="200" MZ.Sequence.PreviewRenderingClassID="1061109567" MZ.Sequence.PreviewRenderingPresetCodec="1634755443" MZ.Sequence.PreviewRenderingPresetPath="EncoderPresets\\SequencePreview\\9678af98-a7b7-4bdb-b477-7ac9c8df4a4e\\QuickTime.epr" MZ.Sequence.PreviewUseMaxRenderQuality="false" MZ.Sequence.PreviewUseMaxBitDepth="false" MZ.Sequence.EditingModeGUID="9678af98-a7b7-4bdb-b477-7ac9c8df4a4e" MZ.Sequence.VideoTimeDisplayFormat="101" MZ.WorkOutPoint="${framesToTicks(trimmedDurationFrames)}" MZ.WorkInPoint="0" explodedTracks="true">
+	<sequence id="sequence-1" TL.SQAudioVisibleBase="0" TL.SQVideoVisibleBase="0" TL.SQVisibleBaseTime="0" TL.SQAVDividerPosition="0.5" TL.SQHideShyTracks="0" TL.SQHeaderWidth="204" Monitor.ProgramZoomOut="${framesToTicks(trimmedDurationFrames)}" Monitor.ProgramZoomIn="0" TL.SQTimePerPixel="0.0060899824433406687" MZ.EditLine="0" MZ.Sequence.PreviewFrameSizeHeight="1080" MZ.Sequence.PreviewFrameSizeWidth="1920" MZ.Sequence.AudioTimeDisplayFormat="200" MZ.Sequence.PreviewRenderingClassID="1061109567" MZ.Sequence.PreviewRenderingPresetCodec="1634755443" MZ.Sequence.PreviewRenderingPresetPath="EncoderPresets\\SequencePreview\\9678af98-a7b7-4bdb-b477-7ac9c8df4a4e\\QuickTime.epr" MZ.Sequence.PreviewUseMaxRenderQuality="false" MZ.Sequence.PreviewUseMaxBitDepth="false" MZ.Sequence.EditingModeGUID="9678af98-a7b7-4bdb-b477-7ac9c8df4a4e" MZ.Sequence.VideoTimeDisplayFormat="108" MZ.WorkOutPoint="${framesToTicks(trimmedDurationFrames)}" MZ.WorkInPoint="0" explodedTracks="true">
 		<uuid>${uuid}</uuid>
 		<duration>${trimmedDurationFrames}</duration>
 		<rate>
@@ -1902,8 +1908,8 @@ function buildPremiereXml() {
 								</data>
 							</appspecificdata>
 						</codec>
-						<width>1080</width>
-						<height>1920</height>
+						<width>1920</width>
+						<height>1080</height>
 						<anamorphic>FALSE</anamorphic>
 						<pixelaspectratio>square</pixelaspectratio>
 						<fielddominance>none</fielddominance>
@@ -1916,7 +1922,7 @@ function buildPremiereXml() {
 				<format>
 					<samplecharacteristics>
 						<depth>16</depth>
-						<samplerate>${sampleRate}</samplerate>
+						<samplerate>${sequenceAudioSampleRate}</samplerate>
 					</samplecharacteristics>
 				</format>
 				<outputs>${outputGroups}
