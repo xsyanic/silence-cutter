@@ -1678,7 +1678,7 @@ function buildPremiereXml() {
         throw new Error("No source audio loaded.");
     }
 
-    const fps = 25;
+    const fps = 60;
     const ticksPerSecond = 254016000000;
     const outputChannels = 2;
     const sampleRate = originalBuffer.sampleRate;
